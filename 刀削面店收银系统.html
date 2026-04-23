@@ -64,6 +64,7 @@
             transition: all 0.3s ease;
             box-shadow: 0 2px 8px rgba(0,0,0,0.1);
             border: 2px solid transparent;
+            position: relative;
         }
         .table-card:hover {
             transform: translateY(-3px);
@@ -104,6 +105,57 @@
         .table-card.pending .table-status {
             background-color: #F44336;
             color: white;
+        }
+        .table-info {
+            font-size: 13px;
+            color: #8B0000;
+            margin: 8px 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .table-card.pending .table-info {
+            font-weight: bold;
+        }
+        .pending-badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 12px;
+            height: 12px;
+            background-color: #F44336;
+            border-radius: 50%;
+        }
+        .table-tooltip {
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #8B0000;
+            color: #FFF8DC;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.2s ease, visibility 0.2s ease;
+            margin-bottom: 5px;
+        }
+        .table-tooltip::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            border: 6px solid transparent;
+            border-top-color: #8B0000;
+        }
+        .table-card:hover .table-tooltip {
+            opacity: 1;
+            visibility: visible;
         }
         .ordering-layout {
             display: flex;
@@ -360,6 +412,90 @@
         .checkout-btn:disabled {
             background-color: #999;
             cursor: not-allowed;
+        }
+        .member-section {
+            margin-bottom: 15px;
+            padding: 10px;
+            background-color: #FFF8DC;
+            border-radius: 5px;
+            border: 1px solid #E8D7B5;
+        }
+        .member-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .member-label {
+            width: 80px;
+            font-size: 14px;
+            color: #8B0000;
+        }
+        .member-input {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #DDD;
+            border-radius: 5px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+        .member-input:focus {
+            outline: none;
+            border-color: #8B0000;
+        }
+        .points-info {
+            font-size: 13px;
+            color: #8B0000;
+            margin-left: 80px;
+        }
+        .discount-section {
+            margin-bottom: 15px;
+        }
+        .discount-title {
+            font-size: 14px;
+            color: #8B0000;
+            margin-bottom: 8px;
+        }
+        .discount-buttons {
+            display: flex;
+            gap: 10px;
+        }
+        .discount-btn {
+            flex: 1;
+            background-color: #FFF;
+            border: 2px solid #DDD;
+            padding: 10px 8px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 13px;
+            transition: all 0.3s ease;
+            color: #333;
+        }
+        .discount-btn:hover:not(:disabled) {
+            border-color: #8B0000;
+            background-color: #FFF8DC;
+        }
+        .discount-btn.active {
+            background-color: #8B0000;
+            color: #FFF8DC;
+            border-color: #8B0000;
+        }
+        .discount-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .original-price {
+            text-decoration: line-through;
+            color: #999;
+            font-size: 14px;
+            margin-right: 8px;
+        }
+        @keyframes flash-red {
+            0%, 100% { color: #8B0000; }
+            50% { color: #FF0000; }
+        }
+        .flash-red {
+            animation: flash-red 0.3s ease-in-out;
         }
         .history-section {
             background-color: #FFF;
@@ -748,6 +884,20 @@
                         <span class="total-label">应收金额:</span>
                         <span class="total-value" id="total-amount">¥0.00</span>
                     </div>
+                    <div class="member-section">
+                        <div class="member-row">
+                            <span class="member-label">会员:</span>
+                            <input type="tel" class="member-input" id="member-phone" placeholder="输入11位手机号" maxlength="11">
+                        </div>
+                        <div class="points-info" id="points-info"></div>
+                    </div>
+                    <div class="discount-section">
+                        <div class="discount-title">优惠活动:</div>
+                        <div class="discount-buttons">
+                            <button class="discount-btn" id="discount-100" data-discount="10" data-threshold="100">满100减10</button>
+                            <button class="discount-btn" id="discount-200" data-discount="30" data-threshold="200">满200减30</button>
+                        </div>
+                    </div>
                     <div class="payment-info">
                         <div class="payment-row">
                             <span class="payment-label">实收:</span>
@@ -889,7 +1039,9 @@
                     this.tables.push({
                         id: i,
                         number: i,
-                        status: 'available'
+                        status: 'available',
+                        // 新增：存储桌台的订单信息，用于桌台卡片显示
+                        orderInfo: null
                     });
                 }
                 this.saveToStorage();
@@ -1109,6 +1261,17 @@
                     createdAt: new Date().toISOString()
                 };
                 this.updateTableStatus(tableId, 'occupied');
+                
+                // 新增：初始化桌台的 orderInfo
+                const table = this.tables.find(t => t.id === tableId);
+                if (table) {
+                    table.orderInfo = {
+                        totalAmount: 0,
+                        itemCount: 0,
+                        items: []
+                    };
+                }
+                
                 return this.currentOrder;
             },
             addToOrder: function(menuItem, quantity, extras) {
@@ -1143,6 +1306,17 @@
                 // 修复：确保订单总价是有效数字
                 this.currentOrder.totalAmount = parseFloat(this.currentOrder.totalAmount) || 0;
                 this.currentOrder.totalAmount += itemTotal;
+                
+                // 新增：同步更新桌台的 orderInfo
+                const table = this.tables.find(t => t.id === this.currentOrder.tableId);
+                if (table && table.orderInfo) {
+                    table.orderInfo.totalAmount += itemTotal;
+                    table.orderInfo.itemCount += safeQuantity;
+                    // 只存储前5个菜名用于显示
+                    if (table.orderInfo.items.length < 5) {
+                        table.orderInfo.items.push(menuItem.name);
+                    }
+                }
                 
                 return orderItem;
             },
@@ -1183,6 +1357,17 @@
                     this.currentOrder.totalAmount = 0;
                 }
                 
+                // 新增：同步更新桌台的 orderInfo
+                const table = this.tables.find(t => t.id === this.currentOrder.tableId);
+                if (table && table.orderInfo) {
+                    table.orderInfo.totalAmount = this.currentOrder.totalAmount;
+                    table.orderInfo.itemCount = this.currentOrder.items.reduce((sum, item) => sum + item.quantity, 0);
+                    table.orderInfo.items = this.currentOrder.items.map(item => ({
+                        name: item.menuItem.name,
+                        quantity: item.quantity
+                    }));
+                }
+                
                 return true;
             },
             removeOrderItem: function(itemId) {
@@ -1204,9 +1389,21 @@
                 }
                 
                 this.currentOrder.items.splice(index, 1);
+                
+                // 新增：同步更新桌台的 orderInfo
+                const table = this.tables.find(t => t.id === this.currentOrder.tableId);
+                if (table && table.orderInfo) {
+                    table.orderInfo.totalAmount = this.currentOrder.totalAmount;
+                    table.orderInfo.itemCount = this.currentOrder.items.reduce((sum, item) => sum + item.quantity, 0);
+                    table.orderInfo.items = this.currentOrder.items.map(item => ({
+                        name: item.menuItem.name,
+                        quantity: item.quantity
+                    }));
+                }
+                
                 return true;
             },
-            completeOrder: function(paymentMethod, paidAmount, changeAmount) {
+            completeOrder: function(paymentMethod, paidAmount, changeAmount, memberPhone, discountInfo) {
                 if (!this.currentOrder) return false;
                 const paymentMethodNames = {
                     cash: '现金',
@@ -1219,8 +1416,26 @@
                 this.currentOrder.paidAmount = paidAmount;
                 this.currentOrder.changeAmount = changeAmount;
                 this.currentOrder.completedAt = new Date().toISOString();
+                
+                // 新增：保存会员和优惠信息
+                if (memberPhone) {
+                    this.currentOrder.memberPhone = memberPhone;
+                }
+                if (discountInfo) {
+                    this.currentOrder.discountInfo = discountInfo;
+                    // 使用优惠后的金额作为最终金额
+                    this.currentOrder.totalAmount = discountInfo.discountedAmount;
+                }
+                
                 this.orderHistory.unshift({...this.currentOrder});
                 this.updateTableStatus(this.currentOrder.tableId, 'available');
+                
+                // 新增：完成订单后清空桌台的 orderInfo
+                const table = this.tables.find(t => t.id === this.currentOrder.tableId);
+                if (table) {
+                    table.orderInfo = null;
+                }
+                
                 const completedOrder = {...this.currentOrder};
                 this.currentOrder = null;
                 this.saveToStorage();
@@ -1250,6 +1465,20 @@
                     newOrder.totalAmount += item.itemTotal;
                 });
                 this.updateTableStatus(newOrder.tableId, 'occupied');
+                
+                // 新增：同步更新桌台的 orderInfo
+                const table = this.tables.find(t => t.id === newOrder.tableId);
+                if (table) {
+                    table.orderInfo = {
+                        totalAmount: newOrder.totalAmount,
+                        itemCount: newOrder.items.reduce((sum, item) => sum + item.quantity, 0),
+                        items: newOrder.items.map(item => ({
+                            name: item.menuItem.name,
+                            quantity: item.quantity
+                        }))
+                    };
+                }
+                
                 this.currentOrder = newOrder;
                 return newOrder;
             },
@@ -1326,6 +1555,10 @@
             selectedMenuItem: null,
             selectedExtras: [],
             currentPaymentMethod: 'cash',
+            // 新增：会员和优惠相关的状态变量
+            memberPhone: '',
+            appliedDiscount: null,
+            originalTotalAmount: 0,
             init: function() {
                 this.renderTables();
                 this.renderMenu('noodles');
@@ -1343,8 +1576,49 @@
                     const tableCard = document.createElement('div');
                     tableCard.className = `table-card ${table.status}`;
                     tableCard.dataset.tableId = table.id;
+                    
+                    // 新增：构建桌台信息 HTML
+                    let tableInfoHtml = '';
+                    let tooltipHtml = '';
+                    let pendingBadgeHtml = '';
+                    
+                    // 新增：如果桌台有订单信息，显示订单信息
+                    if (table.orderInfo && table.orderInfo.itemCount > 0) {
+                        // 确保金额是有效数字
+                        const totalAmount = parseFloat(table.orderInfo.totalAmount) || 0;
+                        const itemCount = parseInt(table.orderInfo.itemCount) || 0;
+                        
+                        tableInfoHtml = `<div class="table-info">¥${totalAmount.toFixed(0)} · ${itemCount} 道菜</div>`;
+                        
+                        // 新增：构建悬停浮层内容 - 显示前3道菜名
+                        if (table.orderInfo.items && table.orderInfo.items.length > 0) {
+                            const displayItems = table.orderInfo.items.slice(0, 3);
+                            let tooltipItems = displayItems.map(item => {
+                                const name = item.name || '未知';
+                                const qty = parseInt(item.quantity) || 1;
+                                return qty > 1 ? `${name} x${qty}` : name;
+                            }).join('、');
+                            
+                            // 新增：如果超过3道菜，显示"等 X 道"
+                            const totalItems = table.orderInfo.items.length;
+                            if (totalItems > 3) {
+                                tooltipItems += ` 等 ${totalItems} 道`;
+                            }
+                            
+                            tooltipHtml = `<div class="table-tooltip">${tooltipItems}</div>`;
+                        }
+                    }
+                    
+                    // 新增：如果是待结账状态，添加红色小圆点角标
+                    if (table.status === 'pending') {
+                        pendingBadgeHtml = '<div class="pending-badge"></div>';
+                    }
+                    
                     tableCard.innerHTML = `
+                        ${pendingBadgeHtml}
+                        ${tooltipHtml}
                         <div class="table-number">${table.number}号桌</div>
+                        ${tableInfoHtml}
                         <div class="table-status">${statusLabels[table.status]}</div>
                     `;
                     container.appendChild(tableCard);
@@ -1370,12 +1644,23 @@
                 const container = document.getElementById('order-items-container');
                 const totalAmountEl = document.getElementById('total-amount');
                 const checkoutBtn = document.getElementById('checkout-btn');
+                const pointsInfoEl = document.getElementById('points-info');
+                const memberPhoneInput = document.getElementById('member-phone');
+                
                 if (!DataLayer.currentOrder || DataLayer.currentOrder.items.length === 0) {
                     container.innerHTML = '<div style="text-align: center; color: #999; padding: 20px;">暂无订单</div>';
                     totalAmountEl.textContent = '¥0.00';
                     checkoutBtn.disabled = true;
+                    // 重置会员和优惠状态
+                    this.memberPhone = '';
+                    this.appliedDiscount = null;
+                    this.originalTotalAmount = 0;
+                    if (memberPhoneInput) memberPhoneInput.value = '';
+                    if (pointsInfoEl) pointsInfoEl.textContent = '';
+                    this.updateDiscountButtons();
                     return;
                 }
+                
                 container.innerHTML = '';
                 DataLayer.currentOrder.items.forEach(item => {
                     let extrasStr = '';
@@ -1402,18 +1687,144 @@
                     `;
                     container.appendChild(orderItem);
                 });
-                totalAmountEl.textContent = `¥${DataLayer.currentOrder.totalAmount.toFixed(2)}`;
+                
+                // 新增：计算显示金额（考虑优惠）
+                const originalAmount = parseFloat(DataLayer.currentOrder.totalAmount) || 0;
+                
+                // 如果没有应用优惠，更新原始金额
+                if (this.appliedDiscount === null) {
+                    this.originalTotalAmount = originalAmount;
+                }
+                
+                // 计算优惠后金额
+                let displayAmount = originalAmount;
+                if (this.appliedDiscount) {
+                    // 确保优惠不超过原始金额
+                    const discountAmount = Math.min(this.appliedDiscount.discount, originalAmount);
+                    displayAmount = originalAmount - discountAmount;
+                    // 确保金额不为负
+                    if (displayAmount < 0) displayAmount = 0;
+                }
+                
+                // 新增：显示原价和优惠后价格
+                if (this.appliedDiscount) {
+                    totalAmountEl.innerHTML = `<span class="original-price">¥${originalAmount.toFixed(2)}</span>¥${displayAmount.toFixed(2)}`;
+                } else {
+                    totalAmountEl.textContent = `¥${displayAmount.toFixed(2)}`;
+                }
+                
                 checkoutBtn.disabled = DataLayer.currentOrder.items.length === 0;
+                
+                // 新增：更新优惠按钮状态
+                this.updateDiscountButtons();
+                
+                // 新增：更新积分显示
+                this.updatePointsDisplay();
+            },
+            // 新增：更新优惠按钮状态
+            updateDiscountButtons: function() {
+                const btn100 = document.getElementById('discount-100');
+                const btn200 = document.getElementById('discount-200');
+                
+                if (!btn100 || !btn200) return;
+                
+                const originalAmount = this.originalTotalAmount || (DataLayer.currentOrder ? (parseFloat(DataLayer.currentOrder.totalAmount) || 0) : 0);
+                
+                // 检查满100减10的条件
+                const canApply100 = originalAmount >= 100;
+                btn100.disabled = !canApply100;
+                
+                // 检查满200减30的条件
+                const canApply200 = originalAmount >= 200;
+                btn200.disabled = !canApply200;
+                
+                // 更新按钮激活状态
+                btn100.classList.remove('active');
+                btn200.classList.remove('active');
+                
+                if (this.appliedDiscount) {
+                    if (this.appliedDiscount.threshold === 100) {
+                        btn100.classList.add('active');
+                    } else if (this.appliedDiscount.threshold === 200) {
+                        btn200.classList.add('active');
+                    }
+                }
+            },
+            // 新增：应用优惠
+            applyDiscount: function(threshold, discount) {
+                const originalAmount = this.originalTotalAmount || (DataLayer.currentOrder ? (parseFloat(DataLayer.currentOrder.totalAmount) || 0) : 0);
+                
+                // 检查是否满足优惠条件
+                if (originalAmount < threshold) {
+                    return false;
+                }
+                
+                // 如果已经应用了相同的优惠，则取消
+                if (this.appliedDiscount && this.appliedDiscount.threshold === threshold) {
+                    this.appliedDiscount = null;
+                } else {
+                    // 应用新优惠
+                    this.appliedDiscount = {
+                        threshold: threshold,
+                        discount: discount
+                    };
+                }
+                
+                // 重新渲染订单显示
+                this.renderCurrentOrder();
+                
+                // 金额变化时闪烁提示
+                const totalAmountEl = document.getElementById('total-amount');
+                if (totalAmountEl) {
+                    totalAmountEl.classList.remove('flash-red');
+                    void totalAmountEl.offsetWidth;
+                    totalAmountEl.classList.add('flash-red');
+                }
+                
+                // 重新计算找零
+                this.calculateChange();
+                
+                return true;
+            },
+            // 新增：更新积分显示
+            updatePointsDisplay: function() {
+                const pointsInfoEl = document.getElementById('points-info');
+                const memberPhoneInput = document.getElementById('member-phone');
+                
+                if (!pointsInfoEl || !memberPhoneInput) return;
+                
+                // 检查会员手机号是否有效（11位数字）
+                const phone = memberPhoneInput.value.trim();
+                const phoneRegex = /^\d{11}$/;
+                
+                if (phone && phoneRegex.test(phone)) {
+                    // 有效手机号，计算积分（1元 = 1积分）
+                    const originalAmount = this.originalTotalAmount || (DataLayer.currentOrder ? (parseFloat(DataLayer.currentOrder.totalAmount) || 0) : 0);
+                    const points = Math.floor(originalAmount);
+                    pointsInfoEl.textContent = `本次可积 ${points} 分`;
+                    this.memberPhone = phone;
+                } else {
+                    pointsInfoEl.textContent = '';
+                    this.memberPhone = '';
+                }
             },
             renderHistory: function() {
                 const container = document.getElementById('history-container');
                 const todayOrders = DataLayer.getTodayOrders();
-                if (todayOrders.length === 0) {
+                
+                // 新增：过滤掉金额 <= 0 的无效订单
+                const validOrders = todayOrders.filter(order => {
+                    const totalAmount = parseFloat(order.totalAmount);
+                    // 过滤条件：金额有效且大于0
+                    return !isNaN(totalAmount) && totalAmount !== null && totalAmount !== undefined && totalAmount > 0;
+                });
+                
+                if (validOrders.length === 0) {
                     container.innerHTML = '<div style="text-align: center; color: #999; padding: 40px;">暂无历史订单</div>';
                     return;
                 }
                 container.innerHTML = '';
-                todayOrders.forEach(order => {
+                validOrders.forEach(order => {
                     const orderTime = new Date(order.completedAt);
                     const timeStr = orderTime.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
                     
@@ -1445,14 +1856,29 @@
                     const amountWarning = !isAmountValid ? 
                         '<div style="font-size: 12px; color: #D8000C; margin-top: 5px;">⚠️ 金额异常</div>' : '';
                     
+                    // 新增：检查会员信息
+                    const memberPhone = order.memberPhone;
+                    const hasMemberInfo = memberPhone && typeof memberPhone === 'string' && memberPhone.length === 11;
+                    
+                    // 新增：检查优惠信息
+                    const discountInfo = order.discountInfo;
+                    const hasDiscountInfo = discountInfo && discountInfo.originalAmount && discountInfo.discount;
+                    
                     historyItem.innerHTML = `
                         <div class="history-header">
                             <span class="history-table">${tableNumber}号桌</span>
                             <span class="history-time">${timeStr}</span>
                         </div>
                         <div class="history-details">
-                            <div class="history-amount">¥${displayAmount}</div>
+                            <div class="history-amount">
+                                ${hasDiscountInfo ? `<span class="original-price">¥${discountInfo.originalAmount.toFixed(2)}</span>` : ''}
+                                ¥${displayAmount}
+                            </div>
                             <div class="history-payment">支付方式: ${paymentMethodName}</div>
+                            <div class="history-payment" style="margin-top: 5px;">
+                                ${hasMemberInfo ? `会员: ${memberPhone.slice(0, 3)}****${memberPhone.slice(7)}` : '<span style="color: #999;">非会员</span>'}
+                            </div>
+                            ${hasDiscountInfo ? `<div style="font-size: 12px; color: #F44336; margin-top: 5px;">优惠: 满${discountInfo.threshold}减${discountInfo.discount}</div>` : ''}
                             ${amountWarning}
                         </div>
                         <div class="history-actions">
@@ -1694,7 +2120,17 @@
                     changeAmountEl.textContent = '¥0.00';
                     return;
                 }
-                const totalAmount = DataLayer.currentOrder.totalAmount;
+                
+                // 新增：使用优惠后的金额计算找零
+                const originalAmount = parseFloat(DataLayer.currentOrder.totalAmount) || 0;
+                let totalAmount = originalAmount;
+                
+                if (this.appliedDiscount) {
+                    const discountAmount = Math.min(this.appliedDiscount.discount, originalAmount);
+                    totalAmount = originalAmount - discountAmount;
+                    if (totalAmount < 0) totalAmount = 0;
+                }
+                
                 const paidAmount = parseFloat(paidAmountInput.value) || 0;
                 const changeAmount = paidAmount - totalAmount;
                 if (changeAmount >= 0) {
@@ -1746,7 +2182,17 @@
                         alert('暂无订单可结账');
                         return;
                     }
-                    const totalAmount = DataLayer.currentOrder.totalAmount;
+                    
+                    // 新增：使用优惠后的金额计算
+                    const originalAmount = parseFloat(DataLayer.currentOrder.totalAmount) || 0;
+                    let totalAmount = originalAmount;
+                    
+                    if (self.appliedDiscount) {
+                        const discountAmount = Math.min(self.appliedDiscount.discount, originalAmount);
+                        totalAmount = originalAmount - discountAmount;
+                        if (totalAmount < 0) totalAmount = 0;
+                    }
+                    
                     const paidAmountInput = document.getElementById('paid-amount');
                     const paidAmount = parseFloat(paidAmountInput.value) || 0;
                     if (paidAmount < totalAmount) {
@@ -1754,10 +2200,22 @@
                         return;
                     }
                     const changeAmount = paidAmount - totalAmount;
+                    
+                    // 新增：保存会员和优惠信息到订单
+                    const memberPhone = self.memberPhone || null;
+                    const discountInfo = self.appliedDiscount ? {
+                        threshold: self.appliedDiscount.threshold,
+                        discount: self.appliedDiscount.discount,
+                        originalAmount: originalAmount,
+                        discountedAmount: totalAmount
+                    } : null;
+                    
                     const completedOrder = DataLayer.completeOrder(
                         self.currentPaymentMethod,
                         paidAmount,
-                        changeAmount
+                        changeAmount,
+                        memberPhone,
+                        discountInfo
                     );
                     if (completedOrder) {
                         self.showReceiptModal(completedOrder);
@@ -1765,6 +2223,13 @@
                         self.updateCurrentTableDisplay();
                         paidAmountInput.value = '';
                         document.getElementById('change-amount').textContent = '¥0.00';
+                        
+                        // 重置会员和优惠状态
+                        self.memberPhone = '';
+                        self.appliedDiscount = null;
+                        self.originalTotalAmount = 0;
+                        const memberPhoneInput = document.getElementById('member-phone');
+                        if (memberPhoneInput) memberPhoneInput.value = '';
                     }
                 });
                 
@@ -1958,6 +2423,37 @@
                         extraItem.classList.remove('selected');
                     }
                 });
+                
+                // 新增：会员手机号输入框事件监听
+                const memberPhoneInput = document.getElementById('member-phone');
+                if (memberPhoneInput) {
+                    memberPhoneInput.addEventListener('input', function() {
+                        // 只允许输入数字
+                        this.value = this.value.replace(/[^\d]/g, '');
+                        // 限制最多11位
+                        if (this.value.length > 11) {
+                            this.value = this.value.slice(0, 11);
+                        }
+                        // 更新积分显示
+                        self.updatePointsDisplay();
+                    });
+                }
+                
+                // 新增：优惠按钮事件监听
+                const discount100Btn = document.getElementById('discount-100');
+                const discount200Btn = document.getElementById('discount-200');
+                
+                if (discount100Btn) {
+                    discount100Btn.addEventListener('click', function() {
+                        self.applyDiscount(100, 10);
+                    });
+                }
+                
+                if (discount200Btn) {
+                    discount200Btn.addEventListener('click', function() {
+                        self.applyDiscount(200, 30);
+                    });
+                }
                 
                 document.getElementById('history-container').addEventListener('click', function(e) {
                     const viewDetailsBtn = e.target.closest('.view-details-btn');
